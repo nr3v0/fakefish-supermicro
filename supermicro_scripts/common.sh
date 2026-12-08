@@ -20,9 +20,10 @@ SMC_VM="$SMC_MANAGER/VM1"
 smc() {
   local method=$1 path=$2 body=${3:-}
   local u=${BMC_USERNAME//\\/\\\\} p=${BMC_PASSWORD//\\/\\\\} out rc http args
-  args=(-K - -sS -k --max-time "${SMC_TIMEOUT:-30}" -X "$method" -w '\n%{http_code}')
+  ff_tls "$SMC_BASE" || return 1
+  args=(-K - -sS --max-time "${SMC_TIMEOUT:-30}" -X "$method" -w '\n%{http_code}')
   [ -n "$body" ] && args+=(-H 'Content-Type: application/json' --data-raw "$body")
-  out=$(printf 'user = "%s:%s"\n' "${u//\"/\\\"}" "${p//\"/\\\"}" | curl "${args[@]}" "$SMC_BASE$path")
+  out=$(printf 'user = "%s:%s"\n' "${u//\"/\\\"}" "${p//\"/\\\"}" | ff_curl "${args[@]}" "$SMC_BASE$path")
   rc=$?
   [ "$rc" = 0 ] || { log_error "$method $path: cannot reach the BMC at $BMC_ENDPOINT"; return 1; }
   http=${out##*$'\n'}; out=${out%$'\n'*}
