@@ -34,7 +34,9 @@ Other boards and firmware versions are untested.
 |---|---|
 | `supermicro_scripts/` | The eight contract scripts, `mediastatus.sh` and `common.sh` |
 | `tests/` | `fake-bmc.py` and `run.sh` (`make test`) |
-| `examples/` | Start/stop scripts |
+| `examples/` | Start/stop scripts for throw-away containers |
+| `quadlet/`, `quadlet.mk` | Quadlet template and the `render` / `install` targets |
+| `.github/workflows/` | Build and push on a version tag |
 
 ## Behaviour worth knowing
 
@@ -71,7 +73,7 @@ Set on the container (`-e` or an env file). None is required.
 make -C ../fakefish-ipmi core      # the shared base image, once
 make test                          # scripts against the stand-in BMC
 make build
-cp .env.example .env               # set INSTANCES: name:bmc-address:port
+cp .env.example .env               # set INSTANCES: <name>=<BMC address>=<port>
 examples/start-fakefish.sh
 ```
 
@@ -94,7 +96,9 @@ X10SDV-TLN4F, BMC firmware 4.00, licensed. All calls went through FakeFish.
 | `ForceRestart` with no CD and no override | the installed OS came up from disk |
 | `ForceOff` | 204 in 12.4 s; `PowerState: Off`. A second `ForceOff` returns 204 at once |
 
-Not exercised on hardware: `GracefulShutdown` with a running OS, an `https://` image URL, a server that needs a login.
+| `GracefulShutdown` with RHEL 9.6 at its login prompt | 204 in 1.3 s, and the BMC answers "Successfully Completed Request" when asked directly, but the machine was still on three minutes later. An IPMI soft power-off (`chassis power soft`) was ignored the same way, so this is the installed OS or the board not acting on the power button, not the provider. A caller that needs the machine off must follow up with `ForceOff` |
+
+Not exercised on hardware: a `GracefulShutdown` that the OS acts on, an `https://` image URL, a server that needs a login.
 
 ## Not covered
 
@@ -102,3 +106,31 @@ Not exercised on hardware: `GracefulShutdown` with a running OS, an `https://` i
   the BMC for power.
 - X12 and later boards do not need this: their BMC has the standard virtual-media actions.
 - Serving the ISO from an SMB share (the BMC's web interface offers it) is untested here.
+
+## Persistent service (Quadlet)
+
+The same in every FakeFish provider repository (`quadlet.mk`, `quadlet/`):
+
+```sh
+cp .env.example .env      # INSTANCES="<name>=<BMC address>=<port> ..."
+make render               # one unit per machine in out/, from quadlet/*.container.tpl (envsubst)
+make diff                 # compare with the installed units
+make install              # copy to ~/.config/containers/systemd/, restart the user services
+make status
+make uninstall
+```
+
+Each machine gets a rootless user unit `fakefish-<name>.service` that publishes its port, shares a lock folder
+with the other instances on the host, and reads its settings from `~/.config/fakefish/fakefish-<name>.env`
+(created from `quadlet/instance.env.example` on the first install; edit it, then restart the unit). An installed
+unit that differs from the rendered one is not replaced unless you pass `FORCE=1`. With linger enabled
+the units start at boot. For a registry image set `IMAGE=<registry>/<org>/fakefish-...` on the make command line
+and uncomment `AutoUpdate=registry` in the template.
+
+## Releases
+
+`.github/workflows/release.yml` runs when a tag `vX.Y.Z` is pushed: tests, builds the image and pushes it with
+that tag. By default it pushes to `ghcr.io/<owner>` with the workflow's own token and does not touch `latest`.
+Repository variables change that: `REGISTRY`, `RUNNER` (a registry that is not reachable from the internet needs a
+self-hosted runner), `PUSH_LATEST=true`, and the secrets `REGISTRY_USER` / `REGISTRY_PASSWORD`. The workflow has
+not run yet.

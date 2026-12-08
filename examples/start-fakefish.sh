@@ -6,7 +6,7 @@ here=$(cd "$(dirname "$0")/.." && pwd)
 set -a; . "$here/.env"; set +a
 locks="${XDG_RUNTIME_DIR:-/tmp}/fakefish-locks"; mkdir -p "$locks"
 for inst in $INSTANCES; do
-  IFS=: read -r name ip port <<<"$inst"
+  case "$inst" in *=*) IFS== read -r name ip port <<<"$inst" ;; *) IFS=: read -r name ip port <<<"$inst" ;; esac
   args=(-d --rm --name "fakefish-$name" --network host -v "$locks:/run/fakefish-locks:z" -e FAKEFISH_LOCK_DIR=/run/fakefish-locks)
   for v in SMC_BOOT_TARGET FAKEFISH_DEFAULT_BOOT_MODE MEDIA_SHARE_USER MEDIA_SHARE_PASSWORD; do
     [ -n "${!v:-}" ] && args+=(-e "$v")
