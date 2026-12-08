@@ -34,7 +34,8 @@ Other boards and firmware versions are untested.
 |---|---|
 | `supermicro_scripts/` | The eight contract scripts, `mediastatus.sh` and `common.sh` |
 | `tests/` | `fake-bmc.py` and `run.sh` (`make test`) |
-| `examples/` | Start/stop scripts for throw-away containers |
+| `quadlet.mk`, `quadlet/` | `make run` (throw-away containers) and the Quadlet units; the same file in every provider |
+| `VERSION`, `CHANGELOG.md` | The release number and what changed |
 | `quadlet/`, `quadlet.mk` | Quadlet template and the `render` / `install` targets |
 | `.github/workflows/` | Build and push on a version tag |
 
@@ -74,7 +75,7 @@ make -C ../fakefish-ipmi core      # the shared base image, once
 make test                          # scripts against the stand-in BMC
 make build
 cp .env.example .env               # set INSTANCES: <name>=<BMC address>=<port>
-examples/start-fakefish.sh
+make run                           # throw-away containers; make stop removes them
 ```
 
 Then point the Redfish client at `https://<this host>:<port>/redfish/v1/Systems/1` with the BMC's own user
@@ -107,30 +108,14 @@ Not exercised on hardware: a `GracefulShutdown` that the OS acts on, an `https:/
 - X12 and later boards do not need this: their BMC has the standard virtual-media actions.
 - Serving the ISO from an SMB share (the BMC's web interface offers it) is untested here.
 
-## Persistent service (Quadlet)
+## Shared with the other providers
 
-The same in every FakeFish provider repository (`quadlet.mk`, `quadlet/`):
+Everything the providers have in common is described once, in [the shared core's page](https://github.com/nr3v0/fakefish-ipmi/blob/main/docs/core.md):
+[settings](https://github.com/nr3v0/fakefish-ipmi/blob/main/docs/core.md#settings), [who may do what](https://github.com/nr3v0/fakefish-ipmi/blob/main/docs/core.md#who-may-do-what), the [UniFi PDU outlet](https://github.com/nr3v0/fakefish-ipmi/blob/main/docs/core.md#unifi-pdu-outlet-power_backendpdu),
+[boot once from CD](https://github.com/nr3v0/fakefish-ipmi/blob/main/docs/core.md#boot-once-from-cd) with key tokens and screen checks, [media state](https://github.com/nr3v0/fakefish-ipmi/blob/main/docs/core.md#media-state),
+[running it](https://github.com/nr3v0/fakefish-ipmi/blob/main/docs/core.md#running-it) (`make run`, Quadlet units) and [versions and releases](https://github.com/nr3v0/fakefish-ipmi/blob/main/docs/core.md#versions-and-releases).
 
-```sh
-cp .env.example .env      # INSTANCES="<name>=<BMC address>=<port> ..."
-make render               # one unit per machine in out/, from quadlet/*.container.tpl (envsubst)
-make diff                 # compare with the installed units
-make install              # copy to ~/.config/containers/systemd/, restart the user services
-make status
-make uninstall
-```
+What is particular to this provider:
 
-Each machine gets a rootless user unit `fakefish-<name>.service` that publishes its port, shares a lock folder
-with the other instances on the host, and reads its settings from `~/.config/fakefish/fakefish-<name>.env`
-(created from `quadlet/instance.env.example` on the first install; edit it, then restart the unit). An installed
-unit that differs from the rendered one is not replaced unless you pass `FORCE=1`. With linger enabled
-the units start at boot. For a registry image set `IMAGE=<registry>/<org>/fakefish-...` on the make command line
-and uncomment `AutoUpdate=registry` in the template.
-
-## Releases
-
-`.github/workflows/release.yml` runs when a tag `vX.Y.Z` is pushed: tests, builds the image and pushes it with
-that tag. By default it pushes to `ghcr.io/<owner>` with the workflow's own token and does not touch `latest`.
-Repository variables change that: `REGISTRY`, `RUNNER` (a registry that is not reachable from the internet needs a
-self-hosted runner), `PUSH_LATEST=true`, and the secrets `REGISTRY_USER` / `REGISTRY_PASSWORD`. The workflow has
-not run yet.
+- **Power and boot override** are the BMC's own Redfish calls: `POWER_BACKEND`, PDU outlets, key macros and screen
+  checks do not apply to this provider.
